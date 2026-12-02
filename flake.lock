@@ -69,11 +69,11 @@
         "narHash": "sha256-CgIwfQ6j+Xac/dYMiXSuMpGYhOGUgSVWVs+FmYuG4Cg=",
         "rev": "3fa8acbc070dd90e4fca0ddf94ed5d7a891c889b",
         "type": "tarball",
-        "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.743.3fa8acbc070d/nixexprs.tar.xz?lastModified=1796121032&rev=3fa8acbc070dd90e4fca0ddf94ed5d7a891c889b"
+        "url": "https://releases.nixos.org/nixos/26.11/nixos-26.11.743.3fa8acbc070d/nixexprs.tar.zst?lastModified=1796121032&rev=3fa8acbc070dd90e4fca0ddf94ed5d7a891c889b"
       },
       "original": {
         "type": "tarball",
-        "url": "https://channels.nixos.org/nixos-26.11/nixexprs.tar.xz"
+        "url": "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst"
       }
     },
     "root": {
