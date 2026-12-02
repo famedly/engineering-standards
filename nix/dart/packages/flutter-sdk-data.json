@@ -1,10 +1,7 @@
 {
 	"version": "3.47.9",
 	"engineVersion": "89c39edfdfae2949f6806e4a315c0c08522238b7",
-	"engineSwiftShaderHash": "sha256-qbtCl2nTpmtp9dnaoXc7rF3RqLnAZEmzw1BzPoCRWrc=",
-	"engineSwiftShaderRev": "794b0cfce1d828d187637e6d932bae484fbe0976",
 	"channel": "stable",
-	"engineHashes": {},
 	"dartVersion": "3.13.7",
 	"dartHash": {
 		"x86_64-linux": "sha256-65mu0mbvvLYVxq4hwS9Sz+k1ufIIvMxf6n9kwh6Gcik=",
