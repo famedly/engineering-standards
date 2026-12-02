@@ -11,23 +11,23 @@
 	"flutterHash": "sha256-JBauGMdb1lmply2yAekkeonIX7+duVFixiHEREg+EG8=",
 	"artifactHashes": {
 		"android": {
-			"x86_64-linux": "sha256-Z2FytegTjvkPL+o2DybQS8XJDiE5cU3sbjjJpSqOTnY=",
-			"aarch64-darwin": "sha256-Z2FytegTjvkPL+o2DybQS8XJDiE5cU3sbjjJpSqOTnY="
+			"x86_64-linux": "sha256-1753ynpuGqW1hN6bwgYO07xiJKs0KsPtEo1jxi7GyT0=",
+			"aarch64-darwin": "sha256-1753ynpuGqW1hN6bwgYO07xiJKs0KsPtEo1jxi7GyT0="
 		},
 		"ios": {
 			"x86_64-linux": "sha256-zZmzyJPACqSyobtQV1PdNKUW277afi3ZSmqIPmJovQo=",
 			"aarch64-darwin": "sha256-zZmzyJPACqSyobtQV1PdNKUW277afi3ZSmqIPmJovQo="
 		},
 		"linux": {
-			"x86_64-linux": "sha256-+DUtf7w4eBS7nZk9N6RloM0sKEU4iCncuOoywEr2nR4="
+			"x86_64-linux": "sha256-OkQ42ns4FPpRJAFLBhkGa2FKa0LfWJVtRBd4xK82OK0="
 		},
 		"macos": {
 			"x86_64-linux": "sha256-zBoSkVBtHpRPh4GbHoBhD/Y4xdwq88K7r69PzHWiZ9M=",
 			"aarch64-darwin": "sha256-zBoSkVBtHpRPh4GbHoBhD/Y4xdwq88K7r69PzHWiZ9M="
 		},
 		"universal": {
-			"x86_64-linux": "sha256-B6IM29V+t69de/ONgaGSZwTvk8UdrzitsoW3Y0iI+Z0=",
-			"aarch64-darwin": "sha256-B6IM29V+t69de/ONgaGSZwTvk8UdrzitsoW3Y0iI+Z0="
+			"x86_64-linux": "sha256-oT2a/yHM9fl2liXCFPtWCyVy9tQeAcsmKw2KQXoKNks=",
+			"aarch64-darwin": "sha256-oT2a/yHM9fl2liXCFPtWCyVy9tQeAcsmKw2KQXoKNks="
 		},
 		"web": {
 			"x86_64-linux": "sha256-NBIQYXuHBVe4V6TsBNTU46R+zIC6tWAHod7JIMm6ckw=",
