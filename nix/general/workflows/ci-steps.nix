@@ -149,8 +149,10 @@ in
             behind, and the manifest list that ties them together.
 
             Expects one `image-<architecture>` artefact per architecture, each
-            holding an `image-<architecture>.tar`, and credentials in the
-            `REGISTRY_USER` variable and the `registry_password` secret.
+            holding an `image-<architecture>.tar`, and a job that has
+            `docker-gha-oidc` set: nothing here logs in, the tools ask the
+            credential helper that option installs. It answers for
+            registry.famedly.net only.
 
             Each image is described in an SPDX document before it is pushed.
             `lockfile` adds one for the packages the application was built
@@ -351,9 +353,6 @@ in
           shell = "nix shell --inputs-from . nixpkgs#manifest-tool nixpkgs#skopeo --command bash -e {0}";
 
           env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
-
             IMAGE = reference;
             TAG = tag;
           };
@@ -362,13 +361,11 @@ in
             mkdir -p digests
 
             ${lib.concatMapStringsSep "\n" (architecture: ''
-              skopeo copy --dest-creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-              	--digestfile digests/${architecture} \
+              skopeo copy --digestfile digests/${architecture} \
               	docker-archive:images/image-${architecture}.tar \
               	"docker://$IMAGE:$TAG-${architecture}"
             '') architectures}
-            manifest-tool --username "$REGISTRY_USER" --password "$REGISTRY_PASSWORD" \
-            	push from-args \
+            manifest-tool push from-args \
             	--platforms ${lib.concatMapStringsSep "," (architecture: "linux/${architecture}") architectures} \
             	--template "$IMAGE:$TAG-ARCH" \
             	--target "$IMAGE:$TAG"
@@ -376,8 +373,7 @@ in
             # The one thing pushed here without a digest of its own. Read back
             # rather than parsed out of the push, so what is signed below is
             # what the registry serves.
-            skopeo inspect --creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-            	--raw "docker://$IMAGE:$TAG" >digests/list.json
+            skopeo inspect --raw "docker://$IMAGE:$TAG" >digests/list.json
 
             skopeo manifest-digest digests/list.json >digests/list
           '';
@@ -388,25 +384,12 @@ in
 
           shell = "nix shell --inputs-from . nixpkgs#cosign --command bash -e {0}";
 
-          env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
+          env.IMAGE = reference;
 
-            IMAGE = reference;
-          };
-
+          # Keyless: no key of ours to hold or rotate, at the price of a public
+          # record in the transparency log naming every image signed here.
           run = script (
-            [
-              ''
-                # Keyless: no key of ours to hold or rotate, at the price of a
-                # public record in the transparency log naming every image
-                # signed here.
-                printf '%s' "$REGISTRY_PASSWORD" \
-                	| cosign login "''${IMAGE%%/*}" \
-                		--username "$REGISTRY_USER" --password-stdin
-              ''
-            ]
-            ++ map (architecture: ''
+            map (architecture: ''
               digest="$(cat digests/${architecture})"
 
               cosign sign --yes "$IMAGE@$digest"

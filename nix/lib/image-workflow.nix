@@ -202,6 +202,10 @@ in
       runsOn = "ubuntu-latest";
       timeoutMinutes = 20;
 
+      # The registry takes this workflow's identity too, so there is no
+      # password of a robot account to hold in every repository.
+      docker-gha-oidc = true;
+
       # `id-token`, because cosign signs with this workflow's identity rather
       # than with a key. `contents`, only where there is a release to attach
       # the documents to.
