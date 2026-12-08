@@ -18,6 +18,8 @@
 
   managedFile = import ./managed-file.nix { inherit lib; };
 
+  imageOptions = import ./image-options.nix { inherit lib; };
+
   imageWorkflow = import ./image-workflow.nix { inherit lib; };
 
   ociLabels = import ./oci-labels.nix { inherit lib; };

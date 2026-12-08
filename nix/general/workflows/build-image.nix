@@ -9,6 +9,7 @@
 {
   config,
   lib,
+  flake-parts-lib,
   standardsLib,
   ...
 }:
@@ -16,14 +17,23 @@ let
   inherit (standardsLib.imageWorkflow { inherit config; }) buildImage;
 in
 {
-  perSystem =
-    { config, pkgs, ... }:
-    let
-      inherit (config.famedly.standards.dart) projects;
+  options.perSystem = flake-parts-lib.mkPerSystemOption ({
+    options.famedly.standards.buildsImages = lib.mkOption {
+      description = ''
+        Whether a workflow of this repository builds an image.
 
-      builds = project: project.image.enable || (project.web.enable && project.web.image.enable);
-    in
-    lib.mkIf (lib.any builds (lib.attrValues projects)) {
+        Set by the modules that generate such a workflow, which is what the
+        expression they evaluate is placed for.
+      '';
+      type = lib.types.bool;
+      default = false;
+      internal = true;
+    };
+  });
+
+  config.perSystem =
+    { config, pkgs, ... }:
+    lib.mkIf config.famedly.standards.buildsImages {
       filegen.settings.files = [
         {
           type = "copy";

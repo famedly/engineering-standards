@@ -23,15 +23,24 @@ let
     if value != "" then value else throw "${name} is unset; this is meant to be called from a workflow";
 
   images = builtins.getAttr builtins.currentSystem (builtins.getAttr (required "IMAGE_OUTPUT") flake);
-in
-builtins.getAttr (required "IMAGE_PROJECT") images {
-  # Named after the argument it fills: a server image is handed a compiled
-  # binary, a web image the directory of files it is to serve.
-  ${required "IMAGE_ARTEFACT"} = root + "/${required "IMAGE_PATH"}";
 
-  # What the run knows about where the image came from. Filled in here rather
-  # than asked of every workflow, so that no image of ours ships unlabelled.
-  source = required "IMAGE_SOURCE";
-  revision = required "IMAGE_REVISION";
-  version = required "IMAGE_VERSION";
-}
+  # Named after the argument it fills: a server image is handed a compiled
+  # binary, a web image the directory of files it is to serve. An image built
+  # from a package of the flake is handed nothing, and names no artefact.
+  artefact =
+    if builtins.getEnv "IMAGE_ARTEFACT" == "" then
+      { }
+    else
+      { ${required "IMAGE_ARTEFACT"} = root + "/${required "IMAGE_PATH"}"; };
+in
+builtins.getAttr (required "IMAGE_PROJECT") images (
+  artefact
+  // {
+    # What the run knows about where the image came from. Filled in here
+    # rather than asked of every workflow, so that no image of ours ships
+    # unlabelled.
+    source = required "IMAGE_SOURCE";
+    revision = required "IMAGE_REVISION";
+    version = required "IMAGE_VERSION";
+  }
+)
