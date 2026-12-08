@@ -23,8 +23,9 @@
       file = ./image.nix;
       description = ''
         Images for the projects' services, keyed by project. Each takes what CI
-        knows about the commit, as `{ source, revision, version }`, all of it
-        optional, and returns the image.
+        knows about the commit, as `{ source, revision, version }`, and
+        optionally a `binary` to ship in place of the package's; all of it is
+        optional. It returns the image.
       '';
     })
   ];
@@ -115,12 +116,28 @@
         # A function for what CI knows and a build by hand does not: there is
         # no commit to name outside of a run.
         {
+          # The main program as built outside of Nix, for a loop that cannot
+          # wait for the package: cargo on a developer's machine recompiles
+          # what changed, and a static binary it cross-compiles goes into this
+          # same image there, whatever that machine is. The package is not
+          # evaluated then, since it may not be buildable on that machine.
+          binary ? null,
           source ? null,
           revision ? null,
           version ? null,
         }:
         let
           cfg = projectConfig.image;
+
+          program =
+            if binary == null then
+              lib.getExe cfg.package
+            else
+              "${
+                pkgs.runCommand "${cfg.name}-binary" { } ''
+                  install -Dm555 ${binary} $out/bin/${cfg.name}
+                ''
+              }/bin/${cfg.name}";
         in
         pkgs.dockerTools.streamLayeredImage {
           inherit (cfg) name;
@@ -131,7 +148,7 @@
           config = {
             # Not `Cmd`: Kubernetes replaces that with a container's `args`,
             # and appends them to this.
-            Entrypoint = [ (lib.getExe cfg.package) ];
+            Entrypoint = [ program ];
             User = "${toString cfg.user.uid}:${toString cfg.user.gid}";
 
             Labels = standardsLib.ociLabels {

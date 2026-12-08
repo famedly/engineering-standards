@@ -86,6 +86,9 @@
         # Built from a package rather than from an artefact, so it is handed
         # nothing but what CI knows, and by hand not even that.
         (config.rustImages."./service" { })
+
+        # Or a binary that something other than Nix has built.
+        (config.rustImages."./service" { binary = ./files/config.yaml; })
       ];
 
       # A generated `run:` script is the one part of a workflow that nothing
