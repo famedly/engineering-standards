@@ -16,6 +16,7 @@ importingFlake: {
     (importApply ./pre-commit-hooks.nix args)
     ./reuse.nix
 
+    ./workflows/build-image.nix
     ./workflows/ci-steps.nix
     ./workflows/check-commit-messages.nix
     ./workflows/check-pre-commit-hooks.nix
