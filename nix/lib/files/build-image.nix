@@ -11,7 +11,11 @@ let
   # lives in the checkout one directory up.
   root = ./..;
 
-  flake = builtins.getFlake (toString root);
+  # As a git checkout: only the files git tracks, so a run on a developer's
+  # machine neither copies build output into the store nor fails on what else
+  # lies in the working tree, such as a socket. `shallow` because CI checks
+  # out one commit.
+  flake = builtins.getFlake "git+file://${toString root}?shallow=1";
 
   # Missing values would otherwise surface as an image built without a version
   # or as an error naming an attribute nobody wrote.
