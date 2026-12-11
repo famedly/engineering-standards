@@ -389,12 +389,38 @@ in
           # Keyless: no key of ours to hold or rotate, at the price of a public
           # record in the transparency log naming every image signed here.
           run = script (
-            map (architecture: ''
+            [
+              ''
+                # Sigstore's services come from its TUF repository, which names
+                # one log to write to. That log refused uploads for hours on
+                # 2026-12-11 and no image could be signed. Its successor is a
+                # second place for the same record, and verifiers trust both.
+                #
+                # Sigstore does not hand out this address yet and will retire
+                # it for a newer one, so it is only where to go when the log
+                # it does name fails. Remove it once that one is Rekor v2.
+                cosign signing-config create --with-default-services --no-default-rekor \
+                	--rekor="url=https://log2025-1.rekor.sigstore.dev,api-version=2,start-time=2025-10-06T00:00:00Z,operator=sigstore.dev" \
+                	--rekor-config=ANY --out "$RUNNER_TEMP/rekor-v2.json"
+
+                # A step signs several times and one refused upload failed all
+                # of it, so each is tried again on its own.
+                record() {
+                	for wait in 10 30 60; do
+                		cosign "$@" && return
+                		cosign "$@" --signing-config "$RUNNER_TEMP/rekor-v2.json" && return
+                		sleep "$wait"
+                	done
+                	return 1
+                }
+              ''
+            ]
+            ++ map (architecture: ''
               digest="$(cat digests/${architecture})"
 
-              cosign sign --yes "$IMAGE@$digest"
+              record sign --yes "$IMAGE@$digest"
 
-              cosign attest --yes --type spdxjson \
+              record attest --yes --type spdxjson \
               	--predicate sboms/image-${architecture}.spdx.json \
               	"$IMAGE@$digest"
             '') architectures
@@ -403,11 +429,11 @@ in
                 # What anyone pulls by tag, and so what a policy checks.
                 list="$(cat digests/list)"
 
-                cosign sign --yes "$IMAGE@$list"
+                record sign --yes "$IMAGE@$list"
               ''
             ]
             ++ lib.optional (lockfile != null) ''
-              cosign attest --yes --type spdxjson \
+              record attest --yes --type spdxjson \
               	--predicate sboms/source.spdx.json \
               	"$IMAGE@$list"
             ''
