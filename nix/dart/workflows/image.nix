@@ -126,6 +126,8 @@ in
         };
     in
     {
+      famedly.standards.buildsImages = lib.mkIf (projects != { }) true;
+
       githubActions.workflows = lib.mapAttrs' (
         project: projectConfig: lib.nameValuePair (workflowId project) (mkWorkflow project projectConfig)
       ) projects;

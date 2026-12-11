@@ -149,8 +149,10 @@ in
             behind, and the manifest list that ties them together.
 
             Expects one `image-<architecture>` artefact per architecture, each
-            holding an `image-<architecture>.tar`, and credentials in the
-            `REGISTRY_USER` variable and the `registry_password` secret.
+            holding an `image-<architecture>.tar`, and a job that has
+            `docker-gha-oidc` set: nothing here logs in, the tools ask the
+            credential helper that option installs. It answers for
+            registry.famedly.net only.
 
             Each image is described in an SPDX document before it is pushed.
             `lockfile` adds one for the packages the application was built
@@ -351,33 +353,30 @@ in
           shell = "nix shell --inputs-from . nixpkgs#manifest-tool nixpkgs#skopeo --command bash -e {0}";
 
           env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
-
             IMAGE = reference;
             TAG = tag;
           };
 
+          # Under candidate tags: cosign signs what the registry holds, so the
+          # images have to be there first, but the tags people pull must not
+          # name an image before it is signed.
           run = ''
             mkdir -p digests
 
             ${lib.concatMapStringsSep "\n" (architecture: ''
-              skopeo copy --dest-creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-              	--digestfile digests/${architecture} \
+              skopeo copy --digestfile digests/${architecture} \
               	docker-archive:images/image-${architecture}.tar \
-              	"docker://$IMAGE:$TAG-${architecture}"
+              	"docker://$IMAGE:$TAG-candidate-${architecture}"
             '') architectures}
-            manifest-tool --username "$REGISTRY_USER" --password "$REGISTRY_PASSWORD" \
-            	push from-args \
+            manifest-tool push from-args \
             	--platforms ${lib.concatMapStringsSep "," (architecture: "linux/${architecture}") architectures} \
-            	--template "$IMAGE:$TAG-ARCH" \
-            	--target "$IMAGE:$TAG"
+            	--template "$IMAGE:$TAG-candidate-ARCH" \
+            	--target "$IMAGE:$TAG-candidate"
 
             # The one thing pushed here without a digest of its own. Read back
             # rather than parsed out of the push, so what is signed below is
             # what the registry serves.
-            skopeo inspect --creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-            	--raw "docker://$IMAGE:$TAG" >digests/list.json
+            skopeo inspect --raw "docker://$IMAGE:$TAG-candidate" >digests/list.json
 
             skopeo manifest-digest digests/list.json >digests/list
           '';
@@ -388,30 +387,43 @@ in
 
           shell = "nix shell --inputs-from . nixpkgs#cosign --command bash -e {0}";
 
-          env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
+          env.IMAGE = reference;
 
-            IMAGE = reference;
-          };
-
+          # Keyless: no key of ours to hold or rotate, at the price of a public
+          # record in the transparency log naming every image signed here.
           run = script (
             [
               ''
-                # Keyless: no key of ours to hold or rotate, at the price of a
-                # public record in the transparency log naming every image
-                # signed here.
-                printf '%s' "$REGISTRY_PASSWORD" \
-                	| cosign login "''${IMAGE%%/*}" \
-                		--username "$REGISTRY_USER" --password-stdin
+                # Sigstore's services come from its TUF repository, which names
+                # one log to write to. That log refused uploads for hours on
+                # 2026-12-11 and no image could be signed. Its successor is a
+                # second place for the same record, and verifiers trust both.
+                #
+                # Sigstore does not hand out this address yet and will retire
+                # it for a newer one, so it is only where to go when the log
+                # it does name fails. Remove it once that one is Rekor v2.
+                cosign signing-config create --with-default-services --no-default-rekor \
+                	--rekor="url=https://log2025-1.rekor.sigstore.dev,api-version=2,start-time=2025-10-06T00:00:00Z,operator=sigstore.dev" \
+                	--rekor-config=ANY --out "$RUNNER_TEMP/rekor-v2.json"
+
+                # A step signs several times and one refused upload failed all
+                # of it, so each is tried again on its own.
+                record() {
+                	for wait in 10 30 60; do
+                		cosign "$@" && return
+                		cosign "$@" --signing-config "$RUNNER_TEMP/rekor-v2.json" && return
+                		sleep "$wait"
+                	done
+                	return 1
+                }
               ''
             ]
             ++ map (architecture: ''
               digest="$(cat digests/${architecture})"
 
-              cosign sign --yes "$IMAGE@$digest"
+              record sign --yes "$IMAGE@$digest"
 
-              cosign attest --yes --type spdxjson \
+              record attest --yes --type spdxjson \
               	--predicate sboms/image-${architecture}.spdx.json \
               	"$IMAGE@$digest"
             '') architectures
@@ -420,15 +432,40 @@ in
                 # What anyone pulls by tag, and so what a policy checks.
                 list="$(cat digests/list)"
 
-                cosign sign --yes "$IMAGE@$list"
+                record sign --yes "$IMAGE@$list"
               ''
             ]
             ++ lib.optional (lockfile != null) ''
-              cosign attest --yes --type spdxjson \
+              record attest --yes --type spdxjson \
               	--predicate sboms/source.spdx.json \
               	"$IMAGE@$list"
             ''
           );
+        }
+
+        {
+          name = "Move the tags to the signed images";
+
+          shell = "nix shell --inputs-from . nixpkgs#skopeo --command bash -e {0}";
+
+          env = {
+            IMAGE = reference;
+            TAG = tag;
+          };
+
+          # By digest, so a tag gets exactly what was signed. A run whose
+          # signing failed never comes here and leaves the tags on the last
+          # signed images.
+          run = ''
+            ${lib.concatMapStringsSep "\n" (architecture: ''
+              skopeo copy --preserve-digests \
+              	"docker://$IMAGE@$(cat digests/${architecture})" \
+              	"docker://$IMAGE:$TAG-${architecture}"
+            '') architectures}
+            skopeo copy --all --preserve-digests \
+            	"docker://$IMAGE@$(cat digests/list)" \
+            	"docker://$IMAGE:$TAG"
+          '';
         }
       ]
       ++ lib.optional release {

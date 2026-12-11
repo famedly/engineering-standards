@@ -106,5 +106,24 @@
         };
       };
     };
+
+    # A Rust service beside them. The fixture has grown past its directory's
+    # name: this is the one place that evaluates the standards the way a
+    # repository uses them, and an image is the part of the Rust standards
+    # that generates anything worth diffing.
+    famedly.standards.rust.projects."./service".image = {
+      enable = true;
+      name = "famedly-fixture-service";
+
+      # Any package with a `meta.mainProgram` stands in for a compiled
+      # service: the image is instantiated here, never started.
+      package = pkgs.hello;
+
+      port = 8081;
+      healthPath = "/";
+      user.uid = 20002;
+      releaseRegistry = "registry.famedly.net/docker-oss";
+      runners.arm64Release = "ubuntu-24.04-arm-8core";
+    };
   };
 }

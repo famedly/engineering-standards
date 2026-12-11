@@ -37,7 +37,7 @@ let
   # nixfmt formats and a reader can open, instead of Nix source built up line
   # by line inside a shell string inside a YAML document.
   #
-  # `nix/dart/workflows/build-image.nix` is what puts it there.
+  # `nix/general/workflows/build-image.nix` is what puts it there.
   buildImage = {
     target = ".github/build-image.nix";
     source = ./files/build-image.nix;
@@ -89,13 +89,14 @@ in
     };
 
   # `artefact` is what the run just produced: `name` is the argument the image
-  # takes it as, `path` where in the checkout it was left.
+  # takes it as, `path` where in the checkout it was left. An image that is
+  # built from a package of the flake has none: building it builds the package.
   buildStep =
     {
       name,
       output,
       project,
-      artefact,
+      artefact ? null,
     }:
     {
       inherit name;
@@ -105,10 +106,12 @@ in
       env = {
         IMAGE_OUTPUT = output;
         IMAGE_PROJECT = project;
-
+      }
+      // lib.optionalAttrs (artefact != null) {
         IMAGE_ARTEFACT = artefact.name;
         IMAGE_PATH = artefact.path;
-
+      }
+      // {
         IMAGE_SOURCE = "\${{ github.server_url }}/\${{ github.repository }}";
         IMAGE_REVISION = "\${{ github.sha }}";
         IMAGE_VERSION = "\${{ github.ref_name }}";
@@ -198,6 +201,10 @@ in
 
       runsOn = "ubuntu-latest";
       timeoutMinutes = 20;
+
+      # The registry takes this workflow's identity too, so there is no
+      # password of a robot account to hold in every repository.
+      docker-gha-oidc = true;
 
       # `id-token`, because cosign signs with this workflow's identity rather
       # than with a key. `contents`, only where there is a release to attach
