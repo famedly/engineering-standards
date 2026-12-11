@@ -357,23 +357,26 @@ in
             TAG = tag;
           };
 
+          # Under candidate tags: cosign signs what the registry holds, so the
+          # images have to be there first, but the tags people pull must not
+          # name an image before it is signed.
           run = ''
             mkdir -p digests
 
             ${lib.concatMapStringsSep "\n" (architecture: ''
               skopeo copy --digestfile digests/${architecture} \
               	docker-archive:images/image-${architecture}.tar \
-              	"docker://$IMAGE:$TAG-${architecture}"
+              	"docker://$IMAGE:$TAG-candidate-${architecture}"
             '') architectures}
             manifest-tool push from-args \
             	--platforms ${lib.concatMapStringsSep "," (architecture: "linux/${architecture}") architectures} \
-            	--template "$IMAGE:$TAG-ARCH" \
-            	--target "$IMAGE:$TAG"
+            	--template "$IMAGE:$TAG-candidate-ARCH" \
+            	--target "$IMAGE:$TAG-candidate"
 
             # The one thing pushed here without a digest of its own. Read back
             # rather than parsed out of the push, so what is signed below is
             # what the registry serves.
-            skopeo inspect --raw "docker://$IMAGE:$TAG" >digests/list.json
+            skopeo inspect --raw "docker://$IMAGE:$TAG-candidate" >digests/list.json
 
             skopeo manifest-digest digests/list.json >digests/list
           '';
@@ -438,6 +441,31 @@ in
               	"$IMAGE@$list"
             ''
           );
+        }
+
+        {
+          name = "Move the tags to the signed images";
+
+          shell = "nix shell --inputs-from . nixpkgs#skopeo --command bash -e {0}";
+
+          env = {
+            IMAGE = reference;
+            TAG = tag;
+          };
+
+          # By digest, so a tag gets exactly what was signed. A run whose
+          # signing failed never comes here and leaves the tags on the last
+          # signed images.
+          run = ''
+            ${lib.concatMapStringsSep "\n" (architecture: ''
+              skopeo copy --preserve-digests \
+              	"docker://$IMAGE@$(cat digests/${architecture})" \
+              	"docker://$IMAGE:$TAG-${architecture}"
+            '') architectures}
+            skopeo copy --all --preserve-digests \
+            	"docker://$IMAGE@$(cat digests/list)" \
+            	"docker://$IMAGE:$TAG"
+          '';
         }
       ]
       ++ lib.optional release {
