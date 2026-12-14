@@ -45,7 +45,5 @@ in
   # from its own outputs (this one does, from `lib`).
   # shortcut: assumes every system has the same projects; check them all if a
   # repository ever declares an image for some systems only.
-  config.flake = lib.mkIf ((config.perSystem "x86_64-linux").${name} != { }) {
-    ${name} = bySystem;
-  };
+  config.flake = lib.mkIf ((config.perSystem "x86_64-linux").${name} != { }) { ${name} = bySystem; };
 }
