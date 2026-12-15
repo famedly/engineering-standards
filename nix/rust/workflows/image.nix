@@ -5,6 +5,7 @@
 {
   config,
   lib,
+  self,
   standardsLib,
   ...
 }:
@@ -16,6 +17,15 @@ let
 
   # We can't use `github.workflow` for this, it holds the display name.
   workflowId = project: "rust-image${suffix project}";
+
+  # The member of a Cargo workspace has no lockfile of its own, cargo keeps the
+  # one of the workspace at its root.
+  lockfile =
+    project:
+    let
+      own = "${directory project}Cargo.lock";
+    in
+    if builtins.pathExists "${self}/${own}" then own else "Cargo.lock";
 in
 {
   perSystem =
@@ -105,7 +115,7 @@ in
             publish = imageWorkflow.publishJob {
               needs = [ "build" ];
               reference = imageWorkflow.reference cfg;
-              lockfile = "${directory project}Cargo.lock";
+              lockfile = lockfile project;
               release = config.famedly.standards.release.enable;
             };
           };
