@@ -12,6 +12,19 @@ let
 in
 {
   options.perSystem = flake-parts-lib.mkPerSystemOption ({
+    options.famedly.standards.ci.preCommit.freeDiskSpace = lib.mkOption {
+      description = ''
+        Whether the pre-commit job deletes the toolchains GitHub preinstalls on
+        its runners before entering the devshell.
+
+        Turn it on where the `standards` devshell carries something large,
+        such as the Dart SDK.
+      '';
+
+      type = lib.types.bool;
+      default = false;
+    };
+
     options.famedly.standards.ci.preCommit.setupSteps = lib.mkOption {
       description = ''
         Steps to run in the pre-commit job before the hooks themselves.
@@ -68,7 +81,9 @@ in
         timeoutMinutes = 30;
 
         steps =
-          steps.setup
+          lib.optionals config.famedly.standards.ci.preCommit.freeDiskSpace steps.freeDiskSpace
+          ++ steps.checkout
+          ++ steps.installNix
           ++ config.famedly.standards.ci.preCommit.setupSteps
           ++ [
             {
