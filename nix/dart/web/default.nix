@@ -150,6 +150,29 @@
                 default = "build/web";
               };
 
+              preBuildSteps = lib.mkOption {
+                description = ''
+                  Extra GitHub Actions steps to run right before the web target
+                  is built, after the checkout, the private dependencies and
+                  the assets we assemble.
+
+                  Use this for what the build reads and the repository does
+                  not hold, such as files a script downloads or generates.
+                  These run in the build's job at the repository root.
+                '';
+                type = lib.types.listOf (lib.types.attrsOf lib.types.anything);
+                default = [ ];
+                example = lib.literalExpression ''
+                  [
+                    {
+                      name = "Prepare the web build";
+                      shell = "nix develop .#standards --command bash -e {0}";
+                      run = "./scripts/prepare-web.sh";
+                    }
+                  ]
+                '';
+              };
+
               extraSteps = lib.mkOption {
                 description = ''
                   Extra GitHub Actions steps to run after the web target is

@@ -88,6 +88,13 @@
           livekitE2eeWorker.enable = true;
           buildArgs = [ "--dart-define=FLAVOR=production" ];
 
+          preBuildSteps = [
+            {
+              name = "Prepare the web build";
+              run = "./scripts/prepare-web.sh";
+            }
+          ];
+
           image = {
             enable = true;
             name = "famedly-fixture-client";

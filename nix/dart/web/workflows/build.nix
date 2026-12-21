@@ -64,6 +64,7 @@ in
                 shell = steps.devshell;
                 run = assets project;
               }
+              ++ projectConfig.web.preBuildSteps
               ++ [
                 {
                   name = "Build the web target";
