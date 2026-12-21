@@ -124,11 +124,22 @@
 
       contents = [ pkgs.dockerTools.caCertificates ];
 
+      # Many programs write a temporary file without asking for a volume, and
+      # a volume mounted over this keeps the mode it had here.
+      fakeRootCommands = ''
+        mkdir tmp
+        chmod 1777 tmp
+      '';
+
       config = {
         # Not `Cmd`: Kubernetes replaces that with a container's `args`, and
         # appends them to this.
         Entrypoint = [ program ];
         User = "${toString cfg.user.uid}:${toString cfg.user.gid}";
+
+        # What the package ships is found by name, as an exec probe names
+        # it. Only that: the image gains no shell and no other tool.
+        Env = [ "PATH=${dirOf program}" ];
 
         Labels = ociLabels {
           inherit source revision version;
