@@ -92,6 +92,10 @@
 
         # The same image, for a package that is not a Rust project's.
         (config.images.daemon { })
+
+        # A site that is a package, served by the server the Flutter project
+        # above does not use.
+        (config.webImages.site { })
       ];
 
       # A generated `run:` script is the one part of a workflow that nothing

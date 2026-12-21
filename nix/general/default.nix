@@ -16,6 +16,7 @@ importingFlake: {
     ./images.nix
     (importApply ./pre-commit-hooks.nix args)
     ./reuse.nix
+    ./web-images.nix
 
     ./workflows/build-image.nix
     ./workflows/ci-steps.nix
@@ -24,6 +25,7 @@ importingFlake: {
     ./workflows/docker-gha-oidc.nix
     ./workflows/images.nix
     ./workflows/release.nix
+    ./workflows/web-images.nix
   ];
 
   perSystem =

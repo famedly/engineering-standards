@@ -27,6 +27,8 @@ in
 
   packageImage = import ./package-image.nix { inherit lib imageOptions ociLabels; };
 
+  webImage = import ./web-image.nix { inherit lib imageOptions ociLabels; };
+
   imageWorkflow = import ./image-workflow.nix { inherit lib; };
 
   inherit ociLabels;

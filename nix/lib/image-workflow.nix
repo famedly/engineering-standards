@@ -323,4 +323,132 @@ rec {
         inherit lockfile release;
       };
     };
+
+  # The jobs for an image serving a site. Where CI built the site outside of
+  # Nix, `prepare` leaves it at `site` in the checkout and `needs` names the
+  # job that built it; where it is a package of the flake, building the image
+  # builds it, and the test reads it back out of the container.
+  webJobs =
+    {
+      project,
+      output,
+      container,
+      cfg,
+      lockfile,
+      release,
+      needs ? [ ],
+      prepare ? [ ],
+    }:
+    let
+      built = prepare != [ ];
+
+      # Out of the checkout where the test reads the site back, since a
+      # repository may well hold a directory of that name.
+      site = if built then "site" else ''"$RUNNER_TEMP/site"'';
+
+      serve = ''
+        base="http://$(docker port ${container} ${toString cfg.port}/tcp | head -1)"
+
+        for _ in $(seq 30); do
+          curl -fsS -o /dev/null "$base/index.html" && break
+          sleep 1
+        done
+
+        # Again, so that a server which never came up fails the step and
+        # not just the loop.
+        curl -fsS -o /dev/null "$base/index.html"
+
+        # This is what Kubernetes asks before it sends anyone here.
+        curl -fsS -o /dev/null "$base/health"
+
+        # Read once for the comparisons below.
+        curl -fsSI "$base/index.html" | tr -d '\r' >headers
+      '';
+
+      checkHeader = header: expected: ''
+        sent="$(sed -n 's/^${lib.toLower header}: *//p' headers)"
+
+        if test "$sent" != ${lib.escapeShellArg expected}; then
+          echo "::error::${header} is sent as '$sent', expected '${expected}'"
+          exit 1
+        fi
+
+        echo "${header}: $sent"
+      '';
+
+      checkContentType = extension: expected: ''
+        file="$(cd ${site} && find . -type f -name '*.${extension}' -print -quit)"
+
+        if test -n "$file"; then
+          # Header names and media types are case-insensitive.
+          served="$(curl -fsSI "$base/''${file#./}" \
+          	| tr -d '\r' \
+          	| tr '[:upper:]' '[:lower:]' \
+          	| sed -n 's/^content-type: *//p' \
+          	| sed 's/ *;.*//')"
+
+          if test "$served" != '${lib.toLower expected}'; then
+            echo "::error::$file is served as '$served', expected '${lib.toLower expected}'"
+            exit 1
+          fi
+
+          echo "$file is served as $served"
+        fi
+      '';
+    in
+    {
+      # The site is just bytes. Only the server in the image has to match the
+      # platform it is pushed as.
+      image = buildJob {
+        inherit (cfg) runners;
+        inherit needs;
+
+        steps =
+          steps.setup
+          ++ prepare
+          ++ [
+            (buildStep (
+              {
+                inherit output project;
+
+                name = "Assemble the image";
+              }
+              // lib.optionalAttrs built {
+                artefact = {
+                  name = "site";
+                  path = "site";
+                };
+              }
+            ))
+
+            (smokeTest {
+              # It fetches the site's real files, so a missing entry
+              # document fails here too.
+              name = "Smoke test the image";
+
+              inherit container;
+              image = cfg.name;
+
+              # An ephemeral port, so that concurrent jobs can't collide.
+              options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
+
+              checks =
+                lib.optional (!built) ''
+                  docker cp ${container}:${cfg.documentRoot}/. ${site}
+                ''
+                ++ [ serve ]
+                ++ lib.mapAttrsToList checkHeader cfg.sentHeaders
+                ++ lib.mapAttrsToList checkContentType cfg.contentTypes;
+            })
+
+            uploadStep
+          ];
+      };
+
+      publish = publishJob {
+        needs = [ "image" ];
+        inherit lockfile release;
+        reference = reference cfg;
+      };
+    };
 }

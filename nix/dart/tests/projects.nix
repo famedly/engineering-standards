@@ -91,7 +91,14 @@
           image = {
             enable = true;
             name = "famedly-fixture-client";
+            server = "nginx";
             crossOriginIsolation = true;
+
+            extraConfig = ''
+              location /assets/ {
+                try_files $uri =404;
+              }
+            '';
           };
 
           githubPages = {
@@ -147,6 +154,24 @@
         amd64 = "ubuntu-24.04";
         arm64 = "ubuntu-24.04-arm-4core";
       };
+    };
+
+    # A site that is a package of the flake rather than a build CI makes,
+    # served by the server the Flutter project above does not use, with the
+    # options that one leaves at their defaults set instead.
+    famedly.standards.webImages.site = {
+      name = "famedly-fixture-site";
+      site = pkgs.runCommand "fixture-site" { } "cp -r ${./files} $out";
+      lockfile = "site/package-lock.json";
+
+      documentRoot = "/srv/site";
+      cacheControl = true;
+      headers.X-Frame-Options = "SAMEORIGIN";
+      contentTypes.json = "application/json";
+
+      port = 8083;
+      releaseRegistry = "registry.famedly.net/docker-oss";
+      runners.arm64 = "ubuntu-24.04-arm-4core";
     };
   };
 }
