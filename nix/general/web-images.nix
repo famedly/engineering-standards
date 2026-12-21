@@ -8,6 +8,7 @@
 {
   lib,
   flake-parts-lib,
+  self,
   standardsLib,
   ...
 }:
@@ -80,7 +81,13 @@
   config.perSystem = { config, pkgs, ... }: {
     webImages = lib.mapAttrs (
       _: cfg: args:
-      standardsLib.webImage.mkImage pkgs cfg ({ inherit (cfg) site; } // args)
+      standardsLib.webImage.mkImage pkgs cfg (
+        {
+          inherit (cfg) site;
+          lastModified = self.lastModified or null;
+        }
+        // args
+      )
     ) config.famedly.standards.webImages;
   };
 }

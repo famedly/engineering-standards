@@ -7,6 +7,7 @@
 {
   lib,
   flake-parts-lib,
+  self,
   standardsLib,
   ...
 }:
@@ -51,7 +52,10 @@
       # and credentials for our private repositories, neither of which a
       # build sandbox has.
       dartWebImages = lib.mapAttrs (
-        _: project: standardsLib.webImage.mkImage pkgs project.web.image
+        _: project: args:
+        standardsLib.webImage.mkImage pkgs project.web.image (
+          { lastModified = self.lastModified or null; } // args
+        )
       ) projects;
     };
 }

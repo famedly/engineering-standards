@@ -95,7 +95,7 @@
 
         # A site that is a package, served by the server the Flutter project
         # above does not use.
-        (config.webImages.site { })
+        (config.webImages.site { lastModified = 1796121032; })
       ];
 
       # A generated `run:` script is the one part of a workflow that nothing

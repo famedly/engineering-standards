@@ -255,6 +255,9 @@ in
     # commit to name outside of a run.
     {
       site,
+      # When the commit the site was built from was made, as seconds since
+      # the epoch, which the modules take from the flake.
+      lastModified ? null,
       source ? null,
       revision ? null,
       version ? null,
@@ -513,8 +516,21 @@ in
       + server.extraCommands;
 
       # The build user means nothing inside the image.
+      #
+      # Both servers derive their validators from a file's mtime and size,
+      # and dockerTools gives every file of this layer the same fixed mtime:
+      # a file that changed but kept its size would be answered with 304,
+      # and the browser would keep the old one. So the files carry the time
+      # of the commit instead. It has to rise with every change, not merely
+      # differ, since static-web-server answers 304 to any `If-Modified-Since`
+      # that is not older than the file. dockerTools archives the layer in
+      # the shell these commands run in, with `SOURCE_DATE_EPOCH` as the mtime
+      # of every file, which is why this sets that rather than touching them.
       fakeRootCommands = ''
         chown -R 0:0 .
+      ''
+      + lib.optionalString (lastModified != null) ''
+        export SOURCE_DATE_EPOCH=${toString lastModified}
       '';
 
       config = {
