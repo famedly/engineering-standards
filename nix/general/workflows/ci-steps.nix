@@ -86,6 +86,9 @@ in
 
             Nothing of ours uses any of it: our toolchain comes from the
             devshell, which is the reason we can throw it away wholesale.
+
+            Not part of `setup`: deleting takes up to four minutes, and a job
+            without the Flutter SDK has the room already.
           '';
           type = lib.types.listOf lib.types.attrs;
           readOnly = true;
@@ -93,8 +96,11 @@ in
 
         setup = lib.mkOption {
           description = ''
-            The steps every workflow of ours starts with: make room on the
-            runner, check out the repository and install nix.
+            The steps every workflow of ours starts with: check out the
+            repository and install nix.
+
+            A job whose devshell does not fit on the runner puts
+            `freeDiskSpace` in front.
 
             Since the toolchain comes from the devshell, there is deliberately
             no language-specific setup action here.
@@ -223,7 +229,7 @@ in
       }
     ];
 
-    setup = steps.freeDiskSpace ++ steps.checkout ++ steps.installNix;
+    setup = steps.checkout ++ steps.installNix;
 
     withHistory = map (
       step:

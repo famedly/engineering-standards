@@ -87,48 +87,51 @@ in
 
             needs = [ "build" ];
 
-            steps = steps.setup ++ [
-              {
-                uses = allowed-actions."actions/download-artifact".uses;
+            steps =
+              steps.freeDiskSpace
+              ++ steps.setup
+              ++ [
+                {
+                  uses = allowed-actions."actions/download-artifact".uses;
 
-                with_ = {
-                  name = projectConfig.web.artifact;
-                  path = "site";
-                };
-              }
+                  with_ = {
+                    name = projectConfig.web.artifact;
+                    path = "site";
+                  };
+                }
 
-              (imageWorkflow.buildStep {
-                inherit project;
+                (imageWorkflow.buildStep {
+                  inherit project;
 
-                name = "Assemble the image";
-                output = "dartWebImages";
+                  name = "Assemble the image";
+                  output = "dartWebImages";
 
-                artefact = {
-                  name = "site";
-                  path = "site";
-                };
-              })
+                  artefact = {
+                    name = "site";
+                    path = "site";
+                  };
+                })
 
-              (imageWorkflow.smokeTest {
-                # It fetches the site's real files, so a missing entry
-                # document fails here too.
-                name = "Smoke test the image";
+                (imageWorkflow.smokeTest {
+                  # It fetches the site's real files, so a missing entry
+                  # document fails here too.
+                  name = "Smoke test the image";
 
-                inherit container;
-                image = cfg.name;
+                  inherit container;
+                  image = cfg.name;
 
-                # An ephemeral port, so that concurrent jobs can't collide.
-                options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
+                  # An ephemeral port, so that concurrent jobs can't collide.
+                  options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
 
-                checks = [
-                  serve
-                ]
-                ++ lib.mapAttrsToList checkHeader cfg.sentHeaders
-                ++ lib.mapAttrsToList checkContentType cfg.contentTypes;
-              })
+                  checks = [
+                    serve
+                  ]
+                  ++ lib.mapAttrsToList checkHeader cfg.sentHeaders
+                  ++ lib.mapAttrsToList checkContentType cfg.contentTypes;
+                })
 
-              imageWorkflow.uploadStep
-            ];
+                imageWorkflow.uploadStep
+              ];
           };
 
           publish = imageWorkflow.publishJob {

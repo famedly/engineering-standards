@@ -82,8 +82,7 @@ in
 
         steps =
           lib.optionals config.famedly.standards.ci.preCommit.freeDiskSpace steps.freeDiskSpace
-          ++ steps.checkout
-          ++ steps.installNix
+          ++ steps.setup
           ++ config.famedly.standards.ci.preCommit.setupSteps
           ++ [
             {

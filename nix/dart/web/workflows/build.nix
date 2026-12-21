@@ -57,7 +57,8 @@ in
 
             steps =
               # A shallow clone carries no tags for `git describe`.
-              (if projectConfig.web.version.enable then steps.withHistory steps.setup else steps.setup)
+              steps.freeDiskSpace
+              ++ (if projectConfig.web.version.enable then steps.withHistory steps.setup else steps.setup)
               ++ lib.optionals projectConfig.checks.privateDependencies steps.privateDependencies
               ++ lib.optional (config.packages ? ${assets project}) {
                 name = "Assemble the assets the web target needs";
