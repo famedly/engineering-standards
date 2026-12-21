@@ -13,6 +13,7 @@ importingFlake: {
     (importApply ./devshell.nix args)
     ./editorconfig.nix
     ./formatting.nix
+    ./images.nix
     (importApply ./pre-commit-hooks.nix args)
     ./reuse.nix
 
@@ -21,6 +22,7 @@ importingFlake: {
     ./workflows/check-commit-messages.nix
     ./workflows/check-pre-commit-hooks.nix
     ./workflows/docker-gha-oidc.nix
+    ./workflows/images.nix
     ./workflows/release.nix
   ];
 

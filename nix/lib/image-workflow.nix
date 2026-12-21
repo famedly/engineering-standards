@@ -43,7 +43,7 @@ let
     source = ./files/build-image.nix;
   };
 in
-{
+rec {
   inherit buildImage;
 
   # Where an image goes, given its options: a build off a pull request is a
@@ -225,5 +225,102 @@ in
             tag
             ;
         };
+    };
+
+  # A workflow of its own for one image, for every kind that is not built
+  # within a larger workflow. `id` is the workflow's file name without the
+  # extension, and `label` names the image in its title where a repository
+  # may have several.
+  workflow =
+    {
+      id,
+      label ? null,
+      jobs,
+    }:
+    {
+      name = "Build and push the container image${lib.optionalString (label != null) " (${label})"}";
+
+      # The floor for every job here, the job that publishes raises it.
+      permissions.contents = "read";
+
+      on.pullRequest.branches = [ "**" ];
+      on.push = {
+        branches = [ "main" ];
+        tags = [ "v*" ];
+      };
+
+      # A queue needs to see the build. Publishing skips itself there, since
+      # the queue's ref would make a nonsense tag.
+      on.mergeGroup = { };
+
+      concurrency = {
+        group = "${id}-\${{ github.ref }}";
+        cancelInProgress = true;
+      };
+
+      inherit jobs;
+    };
+
+  # The jobs for an image built from a package of the flake, whatever the
+  # package is written in. `project` is what the image is keyed by in
+  # `output`.
+  packageJobs =
+    {
+      project,
+      output,
+      container,
+      cfg,
+      lockfile,
+      release,
+    }:
+    {
+      build = buildJob {
+        inherit (cfg) runners;
+
+        steps =
+          steps.setup
+          ++ [
+            # There is no step that compiles: the image is built from the
+            # package, so this builds the package first.
+            (buildStep {
+              inherit output project;
+
+              name = "Build the image";
+            })
+          ]
+          ++ lib.optional (cfg.healthPath != null) (smokeTest {
+            name = "Smoke test the image";
+
+            inherit container;
+            image = cfg.name;
+
+            # An ephemeral port, so that concurrent jobs can't collide.
+            options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
+
+            # Asked from the runner, which has a `curl`; the image has
+            # none.
+            checks = [
+              ''
+                url="http://$(docker port ${container} ${toString cfg.port}/tcp | head -1)${cfg.healthPath}"
+
+                for _ in $(seq 30); do
+                  curl -fsS -o /dev/null "$url" && break
+                  sleep 1
+                done
+
+                # Again, so that a service which never came up fails the
+                # step and not just the loop.
+                curl -fsS -o /dev/null "$url"
+              ''
+            ];
+          })
+          ++ [ uploadStep ];
+      };
+
+      publish = publishJob {
+        needs = [ "build" ];
+        reference = reference cfg;
+        inherit lockfile release;
+      };
     };
 }

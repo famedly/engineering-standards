@@ -125,5 +125,28 @@
       releaseRegistry = "registry.famedly.net/docker-oss";
       runners.arm64Release = "ubuntu-24.04-arm-8core";
     };
+
+    # The same image for a package in no language the standards know, with
+    # every option the Rust one leaves at its default set instead.
+    famedly.standards.images.daemon = {
+      name = "famedly-fixture-daemon";
+      package = pkgs.hello;
+      lockfile = "daemon/package-lock.json";
+
+      port = 8082;
+      healthPath = "/health";
+
+      user = {
+        uid = 30003;
+        gid = 30004;
+      };
+
+      nightlyRegistry = "registry.famedly.net/docker-oss-nightly";
+
+      runners = {
+        amd64 = "ubuntu-24.04";
+        arm64 = "ubuntu-24.04-arm-4core";
+      };
+    };
   };
 }
