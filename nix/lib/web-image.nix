@@ -92,7 +92,8 @@ in
 
             `static-web-server` is one static binary and no configuration
             language. It compresses responses as it sends them, types `.mjs`
-            and `.wasm` correctly on its own, and writes nothing.
+            and `.wasm` correctly on its own, answers a `GET` for a path that
+            names no file with `index.html`, and writes nothing.
 
             `nginx` serves `.br` and `.gz` files next to the originals
             instead of compressing those, and compresses the rest as it
@@ -330,6 +331,13 @@ in
 
               # The endpoint Kubernetes probes, which stays out of the log.
               "--health"
+
+              # A path that names no file is answered with the entry
+              # document, for a single page application's deep links, as
+              # nginx does below. Read once at startup, so a site without
+              # one just answers 404.
+              "--page-fallback"
+              "${cfg.documentRoot}/index.html"
             ];
           };
 
