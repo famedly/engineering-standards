@@ -366,7 +366,9 @@ rec {
       '';
 
       checkHeader = header: expected: ''
-        sent="$(sed -n 's/^${lib.toLower header}: *//p' headers)"
+        # Header names are case-insensitive: static-web-server sends them
+        # in lower case, nginx as they were configured.
+        sent="$(sed -n 's/^${lib.toLower header}: *//Ip' headers)"
 
         if test "$sent" != ${lib.escapeShellArg expected}; then
           echo "::error::${header} is sent as '$sent', expected '${expected}'"
