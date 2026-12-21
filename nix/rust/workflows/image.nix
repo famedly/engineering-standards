@@ -39,6 +39,7 @@ in
         imageWorkflow.workflow {
           id = workflowId project;
           label = if project == "." then null else lib.removePrefix "./" project;
+          cfg = projectConfig.image;
 
           jobs = imageWorkflow.packageJobs {
             inherit project;

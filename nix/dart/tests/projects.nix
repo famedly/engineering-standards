@@ -100,6 +100,7 @@
             name = "famedly-fixture-client";
             server = "nginx";
             crossOriginIsolation = true;
+            nightlyBranches = [ "next" ];
 
             extraConfig = ''
               location /assets/ {

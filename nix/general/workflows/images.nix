@@ -28,6 +28,7 @@ in
           imageWorkflow.workflow {
             id = workflowId key;
             label = key;
+            inherit cfg;
 
             jobs = imageWorkflow.packageJobs {
               inherit cfg;

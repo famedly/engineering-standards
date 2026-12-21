@@ -46,16 +46,28 @@ in
 rec {
   inherit buildImage;
 
-  # Where an image goes, given its options: a build off a pull request is a
-  # nightly, one off `main` or a version tag a release.
+  # Where an image goes, given its options: a build off a pull request or a
+  # nightly branch is a nightly, one off `main` or a version tag a release.
   reference =
     {
       name,
       nightlyRegistry,
       releaseRegistry,
+      nightlyBranches,
       ...
     }:
-    "\${{ github.event_name == 'pull_request' && '${nightlyRegistry}' || '${releaseRegistry}' }}/${name}";
+    let
+      nightly = lib.concatStringsSep " || " (
+        [ "github.event_name == 'pull_request'" ]
+        ++ map (branch: "github.ref == 'refs/heads/${branch}'") nightlyBranches
+      );
+    in
+    "\${{ ${
+      if nightlyBranches == [ ] then nightly else "(${nightly})"
+    } && '${nightlyRegistry}' || '${releaseRegistry}' }}/${name}";
+
+  # The branches whose pushes build an image, given its options.
+  branches = cfg: [ "main" ] ++ cfg.nightlyBranches;
 
   # An image is built on the architecture it is for, rather than
   # cross-compiled: it is assembled from the same nixpkgs as the artefacts in
@@ -235,6 +247,7 @@ rec {
     {
       id,
       label ? null,
+      cfg,
       jobs,
     }:
     {
@@ -245,7 +258,7 @@ rec {
 
       on.pullRequest.branches = [ "**" ];
       on.push = {
-        branches = [ "main" ];
+        branches = branches cfg;
         tags = [ "v*" ];
       };
 

@@ -41,7 +41,7 @@ in
 
           on.pullRequest.branches = [ "**" ];
           on.push = {
-            branches = [ "main" ];
+            branches = imageWorkflow.branches cfg;
             tags = [ "v*" ];
           };
 

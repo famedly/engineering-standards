@@ -35,8 +35,13 @@ in
           permissions.contents = "read";
 
           on.pullRequest.branches = [ "**" ];
+          # A nightly branch of the image is one the image job publishes
+          # from, and it builds from this job's site.
           on.push = {
-            branches = [ "main" ];
+            branches = [
+              "main"
+            ]
+            ++ lib.optionals projectConfig.web.image.enable projectConfig.web.image.nightlyBranches;
             tags = [ "v*" ];
           };
 
