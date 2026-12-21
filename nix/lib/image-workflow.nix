@@ -435,8 +435,12 @@ rec {
               options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
 
               checks =
+                # Through tar rather than into a directory: the site's
+                # directories are read-only in the image, and tar fills one
+                # before it gives it that mode.
                 lib.optional (!built) ''
-                  docker cp ${container}:${cfg.documentRoot}/. ${site}
+                  mkdir -p ${site}
+                  docker cp ${container}:${cfg.documentRoot}/. - | tar -x -C ${site}
                 ''
                 ++ [ serve ]
                 ++ lib.mapAttrsToList checkHeader cfg.sentHeaders
