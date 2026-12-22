@@ -59,7 +59,8 @@ in
               inherit (cfg) runners;
 
               steps =
-                steps.setup
+                steps.freeDiskSpace
+                ++ steps.setup
                 ++ lib.optionals projectConfig.checks.privateDependencies steps.privateDependencies
                 ++ [
                   {
