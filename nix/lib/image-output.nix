@@ -13,18 +13,37 @@
 # schema's own names. That warning is the price of the outputs saying what they
 # hold; the alternative is `legacyPackages`, whose name is nixpkgs' history and
 # describes nothing about us.
+#
+# Transposed by hand rather than with `mkTransposedPerSystemModule`, which
+# declares the output and so places it, empty, in every flake that imports the
+# standards. Here it exists only once some project has an image.
 { lib, flake-parts-lib }:
 {
   name,
   file,
   description,
 }:
-flake-parts-lib.mkTransposedPerSystemModule {
-  inherit name file;
+{ config, ... }:
+let
+  bySystem = lib.mapAttrs (_: perSystem: perSystem.${name}) config.allSystems;
+in
+{
+  _file = file;
 
-  option = lib.mkOption {
-    inherit description;
-    type = lib.types.lazyAttrsOf (lib.types.functionTo lib.types.package);
-    default = { };
+  options.perSystem = flake-parts-lib.mkPerSystemOption {
+    _file = file;
+
+    options.${name} = lib.mkOption {
+      inherit description;
+      type = lib.types.lazyAttrsOf (lib.types.functionTo lib.types.package);
+      default = { };
+    };
   };
+
+  # Asked of one fixed system rather than of `allSystems`: whether the output
+  # exists has to be known before `systems` is, which a flake may well read
+  # from its own outputs (this one does, from `lib`).
+  # shortcut: assumes every system has the same projects; check them all if a
+  # repository ever declares an image for some systems only.
+  config.flake = lib.mkIf ((config.perSystem "x86_64-linux").${name} != { }) { ${name} = bySystem; };
 }

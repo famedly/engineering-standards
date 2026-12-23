@@ -2,8 +2,8 @@
 ##
 ## SPDX-License-Identifier: Apache-2.0
 ["actions/checkout"]
-ref = "df4cb1c069e1874edd31b4311f1884172cec0e10"
-rev = "v6.0.3"
+ref = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+rev = "v7.0.1"
 
 ["actions/configure-pages"]
 ref = "45bfe0192ca1faeb007ade9deae92b16b8254a0d"
@@ -14,16 +14,20 @@ ref = "cd2ce8fcbc39b97be8ca5fce6e763baed58fa128"
 rev = "v5.0.0"
 
 ["actions/download-artifact"]
-ref = "d3f86a106a0bac45b974a628896c90dbdf5c8093"
-rev = "v4.3.0"
+ref = "9000827ccba6bdab643e8b6fd33ac0654aef8333"
+rev = "v8.0.2"
 
 ["actions/upload-artifact"]
-ref = "ea165f8d65b6e75b540449e92b4886f43607fa02"
-rev = "v4.6.2"
+ref = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+rev = "v7.0.2"
 
 ["actions/upload-pages-artifact"]
 ref = "fc324d3547104276b827a68afc52ff2a11cc49c9"
 rev = "v5.0.0"
+
+["cachix/cachix-action"]
+ref = "5f2d7c5294214f71b873db4b969586b980625e71"
+rev = "v17"
 
 ["cachix/install-nix-action"]
 ref = "8aa03977d8d733052d78f4e008a241fd1dbf36b3"

@@ -41,7 +41,7 @@ in
 
           on.pullRequest.branches = [ "**" ];
           on.push = {
-            branches = [ "main" ];
+            branches = imageWorkflow.branches cfg;
             tags = [ "v*" ];
           };
 
@@ -59,7 +59,8 @@ in
               inherit (cfg) runners;
 
               steps =
-                steps.setup
+                steps.freeDiskSpace
+                ++ steps.setup
                 ++ lib.optionals projectConfig.checks.privateDependencies steps.privateDependencies
                 ++ [
                   {
@@ -107,7 +108,7 @@ in
                     ];
                   }
                 )
-                ++ [ imageWorkflow.uploadStep ];
+                ++ [ (imageWorkflow.uploadStep cfg) ];
             };
 
             publish = imageWorkflow.publishJob {
@@ -126,6 +127,8 @@ in
         };
     in
     {
+      famedly.standards.buildsImages = lib.mkIf (projects != { }) true;
+
       githubActions.workflows = lib.mapAttrs' (
         project: projectConfig: lib.nameValuePair (workflowId project) (mkWorkflow project projectConfig)
       ) projects;

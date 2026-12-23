@@ -200,51 +200,31 @@ in
 
             timeoutMinutes = 15;
 
-            # Retiring a deployment is a write, and the default token is not.
-            permissions = {
-              deployments = "write";
-              pull-requests = "read";
-            };
+            permissions.pull-requests = "read";
 
             steps = [
               {
                 # The server has no idea when a request closes. We do this on
                 # every run rather than on `pull_request: closed`, which
                 # wouldn't fire for a request closed while CI was disabled,
-                # and the directory would then stay forever.
+                # and the directory would then stay forever. The walk goes
+                # over the server's directories, not the deployment records,
+                # which only grow and outnumber the live apps by thousands.
                 name = "Remove the review apps of closed pull requests";
 
                 env = key // {
                   GH_TOKEN = "\${{ secrets.GITHUB_TOKEN }}";
-                  ENVIRONMENT = cfg.environment;
                 };
 
                 run = script [
                   authorise
                   ''
-                    gh api --paginate \
-                    	"/repos/$GITHUB_REPOSITORY/deployments?environment=$ENVIRONMENT" \
-                    	--jq '.[].id' >deployments
+                    ${ssh} -n ${lib.escapeShellArg "${cfg.user}@${cfg.server}"} \
+                    	ls ${lib.escapeShellArg cfg.root} >apps
 
-                    while read -r deployment; do
-                    	# We read this out of the published address rather than
-                    	# the branch, since a branch can carry a second request
-                    	# after the first closed.
-                    	url="$(gh api \
-                    		"/repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" \
-                    		--jq 'map(.environment_url | select(. != null and . != "")) | .[0] // empty')"
+                    sed -n 's|^${appName ''\([0-9][0-9]*\)''}$|\1|p' apps >requests
 
-                    	pr="$(printf '%s\n' "$url" \
-                    		| sed -n 's|^${
-                        # The address is a pattern here, so the dots in the
-                        # server's name have to stop being wildcards. The
-                        # name itself carries none.
-                        lib.replaceStrings [ "." ] [ "\\." ] (url (appName ''\([0-9][0-9]*\)''))
-                      }.*|\1|p')"
-
-                    	# The QA app, deployed from a tag, answers to no request.
-                    	test -n "$pr" || continue
-
+                    while read -r pr; do
                     	# An empty state, from a vanished request or a hiccup in
                     	# the API, is not an invitation to delete anything.
                     	state="$(gh api "/repos/$GITHUB_REPOSITORY/pulls/$pr" \
@@ -256,16 +236,7 @@ in
 
                     	${ssh} -n ${lib.escapeShellArg "${cfg.user}@${cfg.server}"} \
                     		rm -rf "${cfg.root}/${appName "$pr"}"
-
-                    	# The deployment goes too, or the next run looks at it
-                    	# again, and it can't be deleted while it is active.
-                    	gh api --method POST \
-                    		"/repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" \
-                    		-f state=inactive >/dev/null
-
-                    	gh api --method DELETE \
-                    		"/repos/$GITHUB_REPOSITORY/deployments/$deployment"
-                    done <deployments
+                    done <requests
                   ''
                 ];
               }

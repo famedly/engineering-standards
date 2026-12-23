@@ -34,6 +34,40 @@ in
     default = null;
   };
 
+  options.famedly.standards.ci.binaryCache.name = lib.mkOption {
+    description = ''
+      Cachix cache every generated workflow substitutes from, or `null` to
+      leave Nix talking only to cache.nixos.org.
+
+      `famedly` is the company cache, private, and the default: product
+      repositories live there and already hold the token. `famedly-oss` is the
+      public one. A public repository has to name it, because GitHub will not
+      hand a private cache's token to a public workflow — and because a private
+      cache cannot be read without one, so a fork would rebuild from source
+      even when the bytes are already built.
+
+      The token and signing key are `CACHIX_AUTH_TOKEN_<NAME>` and
+      `CACHIX_SIGNING_KEY_<NAME>`, hyphens turned into underscores, which is
+      how the two caches are already named in the organisation.
+
+      Only `main` and the tags write. A pull request and a merge queue entry
+      both build what a branch decided, and a run there that could write would
+      let any branch put a store path in front of every other repository's
+      builds. The ref decides this rather than the event name, which gets two
+      cases wrong: a run started by hand is not a `push`, and a `push` is
+      whatever branch a repository chose to run on.
+
+      Reading may fail without failing the workflow: a cache out of reach
+      should cost a run its time and not its result. What a trusted ref builds
+      is pushed by the same step, so a workflow that already runs on `main`
+      fills the cache without a job of its own.
+    '';
+
+    type = lib.types.nullOr lib.types.str;
+    default = "famedly";
+    example = "famedly-oss";
+  };
+
   options.famedly.standards.ci.steps = lib.mkOption {
     description = ''
       Workflow steps shared between our GitHub workflows.
@@ -86,6 +120,21 @@ in
 
             Nothing of ours uses any of it: our toolchain comes from the
             devshell, which is the reason we can throw it away wholesale.
+
+            Not part of `setup`: deleting takes up to four minutes, and a job
+            without the Flutter SDK has the room already.
+          '';
+          type = lib.types.listOf lib.types.attrs;
+          readOnly = true;
+        };
+
+        binaryCache = lib.mkOption {
+          description = ''
+            Substitute from `famedly.standards.ci.binaryCache.name`, and push
+            back what a trusted ref built.
+
+            Empty when the name is `null`. Taken by `setup`; a job that
+            assembles its own steps and still wants the cache appends this.
           '';
           type = lib.types.listOf lib.types.attrs;
           readOnly = true;
@@ -93,8 +142,11 @@ in
 
         setup = lib.mkOption {
           description = ''
-            The steps every workflow of ours starts with: make room on the
-            runner, check out the repository and install nix.
+            The steps every workflow of ours starts with: check out the
+            repository, install nix and point it at the binary cache.
+
+            A job whose devshell does not fit on the runner puts
+            `freeDiskSpace` in front.
 
             Since the toolchain comes from the devshell, there is deliberately
             no language-specific setup action here.
@@ -148,9 +200,12 @@ in
             Steps that push the per-architecture image archives a build left
             behind, and the manifest list that ties them together.
 
-            Expects one `image-<architecture>` artefact per architecture, each
-            holding an `image-<architecture>.tar`, and credentials in the
-            `REGISTRY_USER` variable and the `registry_password` secret.
+            Expects one `image-<architecture>-<name>` artefact per
+            architecture, `<name>` being the last part of `reference`, each
+            holding an `image-<architecture>.tar`, and a job that has
+            `docker-gha-oidc` set: nothing here logs in, the tools ask the
+            credential helper that option installs. It answers for
+            registry.famedly.net only.
 
             Each image is described in a CycloneDX document before it is
             pushed. `lockfile` adds one for the packages the application was
@@ -210,6 +265,36 @@ in
     ];
     installNix = [ { uses = allowed-actions."cachix/install-nix-action".uses; } ];
 
+    binaryCache =
+      let
+        cache = config.famedly.standards.ci.binaryCache.name;
+      in
+      lib.optionals (cache != null) (
+        let
+          suffix = lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] cache);
+        in
+        [
+          {
+            uses = allowed-actions."cachix/cachix-action".uses;
+
+            # github-actions-nix types this as a bool, so the same condition as
+            # `skipPush` cannot live here. A cache out of reach should cost a
+            # run its time and not its result: everything it holds can be built
+            # again.
+            continueOnError = true;
+
+            with_ = {
+              name = cache;
+
+              authToken = "\${{ secrets.CACHIX_AUTH_TOKEN_${suffix} }}";
+              signingKey = "\${{ secrets.CACHIX_SIGNING_KEY_${suffix} }}";
+
+              skipPush = "\${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}";
+            };
+          }
+        ]
+      );
+
     freeDiskSpace = [
       {
         name = "Free up disk space";
@@ -221,7 +306,7 @@ in
       }
     ];
 
-    setup = steps.freeDiskSpace ++ steps.checkout ++ steps.installNix;
+    setup = steps.checkout ++ steps.installNix ++ steps.binaryCache;
 
     withHistory = map (
       step:
@@ -275,7 +360,8 @@ in
           uses = allowed-actions."actions/download-artifact".uses;
 
           with_ = {
-            pattern = "image-*";
+            # Not `image-*-<name>`, which another image's name can end in.
+            pattern = "image-@(${lib.concatStringsSep "|" architectures})-${baseNameOf reference}";
             path = "images";
             merge-multiple = true;
           };
@@ -355,7 +441,7 @@ in
           uses = allowed-actions."actions/upload-artifact".uses;
 
           with_ = {
-            name = "sbom";
+            name = "sbom-${baseNameOf reference}";
             path = "sboms";
             if-no-files-found = "error";
           };
@@ -407,33 +493,30 @@ in
           shell = "nix shell --inputs-from . nixpkgs#manifest-tool nixpkgs#skopeo --command bash -e {0}";
 
           env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
-
             IMAGE = reference;
             TAG = tag;
           };
 
+          # Under candidate tags: cosign signs what the registry holds, so the
+          # images have to be there first, but the tags people pull must not
+          # name an image before it is signed.
           run = ''
             mkdir -p digests
 
             ${lib.concatMapStringsSep "\n" (architecture: ''
-              skopeo copy --dest-creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-              	--digestfile digests/${architecture} \
+              skopeo copy --digestfile digests/${architecture} \
               	docker-archive:images/image-${architecture}.tar \
-              	"docker://$IMAGE:$TAG-${architecture}"
+              	"docker://$IMAGE:$TAG-candidate-${architecture}"
             '') architectures}
-            manifest-tool --username "$REGISTRY_USER" --password "$REGISTRY_PASSWORD" \
-            	push from-args \
+            manifest-tool push from-args \
             	--platforms ${lib.concatMapStringsSep "," (architecture: "linux/${architecture}") architectures} \
-            	--template "$IMAGE:$TAG-ARCH" \
-            	--target "$IMAGE:$TAG"
+            	--template "$IMAGE:$TAG-candidate-ARCH" \
+            	--target "$IMAGE:$TAG-candidate"
 
             # The one thing pushed here without a digest of its own. Read back
             # rather than parsed out of the push, so what is signed below is
             # what the registry serves.
-            skopeo inspect --creds "$REGISTRY_USER:$REGISTRY_PASSWORD" \
-            	--raw "docker://$IMAGE:$TAG" >digests/list.json
+            skopeo inspect --raw "docker://$IMAGE:$TAG-candidate" >digests/list.json
 
             skopeo manifest-digest digests/list.json >digests/list
           '';
@@ -498,30 +581,43 @@ in
 
           shell = "nix shell --inputs-from . nixpkgs#cosign --command bash -e {0}";
 
-          env = {
-            REGISTRY_USER = "\${{ vars.REGISTRY_USER }}";
-            REGISTRY_PASSWORD = "\${{ secrets.registry_password }}";
+          env.IMAGE = reference;
 
-            IMAGE = reference;
-          };
-
+          # Keyless: no key of ours to hold or rotate, at the price of a public
+          # record in the transparency log naming every image signed here.
           run = script (
             [
               ''
-                # Keyless: no key of ours to hold or rotate, at the price of a
-                # public record in the transparency log naming every image
-                # signed here.
-                printf '%s' "$REGISTRY_PASSWORD" \
-                	| cosign login "''${IMAGE%%/*}" \
-                		--username "$REGISTRY_USER" --password-stdin
+                # Sigstore's services come from its TUF repository, which names
+                # one log to write to. That log refused uploads for hours on
+                # 2026-12-11 and no image could be signed. Its successor is a
+                # second place for the same record, and verifiers trust both.
+                #
+                # Sigstore does not hand out this address yet and will retire
+                # it for a newer one, so it is only where to go when the log
+                # it does name fails. Remove it once that one is Rekor v2.
+                cosign signing-config create --with-default-services --no-default-rekor \
+                	--rekor="url=https://log2025-1.rekor.sigstore.dev,api-version=2,start-time=2025-10-06T00:00:00Z,operator=sigstore.dev" \
+                	--rekor-config=ANY --out "$RUNNER_TEMP/rekor-v2.json"
+
+                # A step signs several times and one refused upload failed all
+                # of it, so each is tried again on its own.
+                record() {
+                	for wait in 10 30 60; do
+                		cosign "$@" && return
+                		cosign "$@" --signing-config "$RUNNER_TEMP/rekor-v2.json" && return
+                		sleep "$wait"
+                	done
+                	return 1
+                }
               ''
             ]
             ++ map (architecture: ''
               digest="$(cat digests/${architecture})"
 
-              cosign sign --yes "$IMAGE@$digest"
+              record sign --yes "$IMAGE@$digest"
 
-              cosign attest --yes --type cyclonedx \
+              record attest --yes --type cyclonedx \
               	--predicate sboms/image-${architecture}.cdx.json \
               	"$IMAGE@$digest"
             '') architectures
@@ -530,15 +626,40 @@ in
                 # What anyone pulls by tag, and so what a policy checks.
                 list="$(cat digests/list)"
 
-                cosign sign --yes "$IMAGE@$list"
+                record sign --yes "$IMAGE@$list"
               ''
             ]
             ++ lib.optional (lockfile != null) ''
-              cosign attest --yes --type cyclonedx \
+              record attest --yes --type cyclonedx \
               	--predicate sboms/source.cdx.json \
               	"$IMAGE@$list"
             ''
           );
+        }
+
+        {
+          name = "Move the tags to the signed images";
+
+          shell = "nix shell --inputs-from . nixpkgs#skopeo --command bash -e {0}";
+
+          env = {
+            IMAGE = reference;
+            TAG = tag;
+          };
+
+          # By digest, so a tag gets exactly what was signed. A run whose
+          # signing failed never comes here and leaves the tags on the last
+          # signed images.
+          run = ''
+            ${lib.concatMapStringsSep "\n" (architecture: ''
+              skopeo copy --preserve-digests \
+              	"docker://$IMAGE@$(cat digests/${architecture})" \
+              	"docker://$IMAGE:$TAG-${architecture}"
+            '') architectures}
+            skopeo copy --all --preserve-digests \
+            	"docker://$IMAGE@$(cat digests/list)" \
+            	"docker://$IMAGE:$TAG"
+          '';
         }
       ]
       ++ lib.optional release {

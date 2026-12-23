@@ -312,7 +312,8 @@ in
             timeoutMinutes = 30;
 
             steps =
-              steps.setup
+              steps.freeDiskSpace
+              ++ steps.setup
               ++ lib.optionals cfg.privateDependencies steps.privateDependencies
               ++ [
                 # We pass `--no-example`, since a bundled example app needs

@@ -35,8 +35,13 @@ in
           permissions.contents = "read";
 
           on.pullRequest.branches = [ "**" ];
+          # A nightly branch of the image is one the image job publishes
+          # from, and it builds from this job's site.
           on.push = {
-            branches = [ "main" ];
+            branches = [
+              "main"
+            ]
+            ++ lib.optionals projectConfig.web.image.enable projectConfig.web.image.nightlyBranches;
             tags = [ "v*" ];
           };
 
@@ -57,13 +62,15 @@ in
 
             steps =
               # A shallow clone carries no tags for `git describe`.
-              (if projectConfig.web.version.enable then steps.withHistory steps.setup else steps.setup)
+              steps.freeDiskSpace
+              ++ (if projectConfig.web.version.enable then steps.withHistory steps.setup else steps.setup)
               ++ lib.optionals projectConfig.checks.privateDependencies steps.privateDependencies
               ++ lib.optional (config.packages ? ${assets project}) {
                 name = "Assemble the assets the web target needs";
                 shell = steps.devshell;
                 run = assets project;
               }
+              ++ projectConfig.web.preBuildSteps
               ++ [
                 {
                   name = "Build the web target";
