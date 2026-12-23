@@ -200,7 +200,8 @@ in
             Steps that push the per-architecture image archives a build left
             behind, and the manifest list that ties them together.
 
-            Expects one `image-<architecture>` artefact per architecture, each
+            Expects one `image-<architecture>-<name>` artefact per
+            architecture, `<name>` being the last part of `reference`, each
             holding an `image-<architecture>.tar`, and a job that has
             `docker-gha-oidc` set: nothing here logs in, the tools ask the
             credential helper that option installs. It answers for
@@ -359,7 +360,8 @@ in
           uses = allowed-actions."actions/download-artifact".uses;
 
           with_ = {
-            pattern = "image-*";
+            # Not `image-*-<name>`, which another image's name can end in.
+            pattern = "image-@(${lib.concatStringsSep "|" architectures})-${baseNameOf reference}";
             path = "images";
             merge-multiple = true;
           };
@@ -439,7 +441,7 @@ in
           uses = allowed-actions."actions/upload-artifact".uses;
 
           with_ = {
-            name = "sbom";
+            name = "sbom-${baseNameOf reference}";
             path = "sboms";
             if-no-files-found = "error";
           };

@@ -108,7 +108,7 @@ in
                     ];
                   }
                 )
-                ++ [ imageWorkflow.uploadStep ];
+                ++ [ (imageWorkflow.uploadStep cfg) ];
             };
 
             publish = imageWorkflow.publishJob {

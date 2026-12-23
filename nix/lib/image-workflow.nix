@@ -182,11 +182,13 @@ rec {
       );
     };
 
-  uploadStep = {
+  uploadStep = cfg: {
     uses = allowed-actions."actions/upload-artifact".uses;
 
     with_ = {
-      name = "image-\${{ matrix.architecture }}";
+      # With the image's name: a workflow that calls another shares its
+      # artefacts, and would publish the other's image.
+      name = "image-\${{ matrix.architecture }}-${baseNameOf cfg.name}";
       path = "image-\${{ matrix.architecture }}.tar";
 
       # The publishing job reads the archive out of this artefact, and would
@@ -327,7 +329,7 @@ rec {
               ''
             ];
           })
-          ++ [ uploadStep ];
+          ++ [ (uploadStep cfg) ];
       };
 
       publish = publishJob {
@@ -462,7 +464,7 @@ rec {
                 ++ lib.mapAttrsToList checkContentType cfg.contentTypes;
             })
 
-            uploadStep
+            (uploadStep cfg)
           ];
       };
 
