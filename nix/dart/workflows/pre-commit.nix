@@ -18,6 +18,8 @@ in
       inherit (config.famedly.standards.dart) projects;
     in
     lib.mkIf (projects != { }) {
+      famedly.standards.ci.preCommit.freeDiskSpace = true;
+
       # `dart format` takes the language version from the resolved package
       # config, and formats to the newest version it knows when there is none
       # to read. The style differs between versions, so a job that formats

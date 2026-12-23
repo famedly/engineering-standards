@@ -419,7 +419,9 @@ rec {
         inherit needs;
 
         steps =
-          steps.setup
+          # A prepared site comes from the Dart module, whose jobs need the room.
+          lib.optionals built steps.freeDiskSpace
+          ++ steps.setup
           ++ prepare
           ++ [
             (buildStep (
