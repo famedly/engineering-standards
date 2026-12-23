@@ -54,9 +54,21 @@
     default = "registry.famedly.net/docker-nightly";
   };
 
+  nightlyBranches = lib.mkOption {
+    description = ''
+      Branches whose pushes build an image for `nightlyRegistry`, tagged
+      with the branch's name, as pull requests do. A pre-release branch such
+      as `next` is one: a deployment can follow it, but it is no release.
+    '';
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    example = [ "next" ];
+  };
+
   releaseRegistry = lib.mkOption {
     description = ''
-      Registry images built from `main` and version tags go to.
+      Registry images built from `main` and version tags go to, and from
+      every other branch whose pushes build one.
     '';
     type = lib.types.str;
     default = "registry.famedly.net/docker-releases";

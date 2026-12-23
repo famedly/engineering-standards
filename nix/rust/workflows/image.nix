@@ -10,7 +10,6 @@
   ...
 }:
 let
-  inherit (config.famedly.standards.ci) steps;
   inherit (standardsLib) directory suffix;
 
   imageWorkflow = standardsLib.imageWorkflow { inherit config; };
@@ -37,87 +36,18 @@ in
 
       mkWorkflow =
         project: projectConfig:
-        let
+        imageWorkflow.workflow {
+          id = workflowId project;
+          label = if project == "." then null else lib.removePrefix "./" project;
           cfg = projectConfig.image;
 
-          container = "smoke${suffix project}";
-        in
-        {
-          name = "Build and push the container image${
-            lib.optionalString (project != ".") " (${lib.removePrefix "./" project})"
-          }";
-
-          # The floor for every job here, the job that publishes raises it.
-          permissions.contents = "read";
-
-          on.pullRequest.branches = [ "**" ];
-          on.push = {
-            branches = [ "main" ];
-            tags = [ "v*" ];
-          };
-
-          # A queue needs to see the build. Publishing skips itself there,
-          # since the queue's ref would make a nonsense tag.
-          on.mergeGroup = { };
-
-          concurrency = {
-            group = "${workflowId project}-\${{ github.ref }}";
-            cancelInProgress = true;
-          };
-
-          jobs = {
-            build = imageWorkflow.buildJob {
-              inherit (cfg) runners;
-
-              steps =
-                steps.setup
-                ++ [
-                  # There is no step that compiles: the image is built from
-                  # the package, so this builds the package first.
-                  (imageWorkflow.buildStep {
-                    inherit project;
-
-                    name = "Build the image";
-                    output = "rustImages";
-                  })
-                ]
-                ++ lib.optional (cfg.healthPath != null) (
-                  imageWorkflow.smokeTest {
-                    name = "Smoke test the image";
-
-                    inherit container;
-                    image = cfg.name;
-
-                    # An ephemeral port, so that concurrent jobs can't collide.
-                    options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
-
-                    # Asked from the runner, which has a `curl`; the image
-                    # has none.
-                    checks = [
-                      ''
-                        url="http://$(docker port ${container} ${toString cfg.port}/tcp | head -1)${cfg.healthPath}"
-
-                        for _ in $(seq 30); do
-                          curl -fsS -o /dev/null "$url" && break
-                          sleep 1
-                        done
-
-                        # Again, so that a service which never came up fails the
-                        # step and not just the loop.
-                        curl -fsS -o /dev/null "$url"
-                      ''
-                    ];
-                  }
-                )
-                ++ [ imageWorkflow.uploadStep ];
-            };
-
-            publish = imageWorkflow.publishJob {
-              needs = [ "build" ];
-              reference = imageWorkflow.reference cfg;
-              lockfile = lockfile project;
-              release = config.famedly.standards.release.enable;
-            };
+          jobs = imageWorkflow.packageJobs {
+            inherit project;
+            output = "rustImages";
+            container = "smoke${suffix project}";
+            cfg = projectConfig.image;
+            lockfile = lockfile project;
+            release = config.famedly.standards.release.enable;
           };
         };
     in

@@ -41,7 +41,7 @@ in
 
           on.pullRequest.branches = [ "**" ];
           on.push = {
-            branches = [ "main" ];
+            branches = imageWorkflow.branches cfg;
             tags = [ "v*" ];
           };
 
@@ -108,7 +108,7 @@ in
                     ];
                   }
                 )
-                ++ [ imageWorkflow.uploadStep ];
+                ++ [ (imageWorkflow.uploadStep cfg) ];
             };
 
             publish = imageWorkflow.publishJob {

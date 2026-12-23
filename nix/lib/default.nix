@@ -11,16 +11,25 @@
 #
 # `image-output.nix` is deliberately absent: it is called from a module's
 # `imports`, which the module system resolves before `_module.args` exists.
-{ lib }: {
+{ lib }:
+let
+  imageOptions = import ./image-options.nix { inherit lib; };
+  ociLabels = import ./oci-labels.nix { inherit lib; };
+in
+{
   inherit (import ./project-paths.nix { inherit lib; }) directory inProject suffix;
 
   script = import ./compose-script.nix { inherit lib; };
 
   managedFile = import ./managed-file.nix { inherit lib; };
 
-  imageOptions = import ./image-options.nix { inherit lib; };
+  inherit imageOptions;
+
+  packageImage = import ./package-image.nix { inherit lib imageOptions ociLabels; };
+
+  webImage = import ./web-image.nix { inherit lib imageOptions ociLabels; };
 
   imageWorkflow = import ./image-workflow.nix { inherit lib; };
 
-  ociLabels = import ./oci-labels.nix { inherit lib; };
+  inherit ociLabels;
 }

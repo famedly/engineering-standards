@@ -89,6 +89,13 @@
 
         # Or a binary that something other than Nix has built.
         (config.rustImages."./service" { binary = ./files/config.yaml; })
+
+        # The same image, for a package that is not a Rust project's.
+        (config.images.daemon { })
+
+        # A site that is a package, served by the server the Flutter project
+        # above does not use.
+        (config.webImages.site { lastModified = 1796121032; })
       ];
 
       # A generated `run:` script is the one part of a workflow that nothing

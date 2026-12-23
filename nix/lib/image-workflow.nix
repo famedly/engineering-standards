@@ -43,19 +43,31 @@ let
     source = ./files/build-image.nix;
   };
 in
-{
+rec {
   inherit buildImage;
 
-  # Where an image goes, given its options: a build off a pull request is a
-  # nightly, one off `main` or a version tag a release.
+  # Where an image goes, given its options: a build off a pull request or a
+  # nightly branch is a nightly, one off `main` or a version tag a release.
   reference =
     {
       name,
       nightlyRegistry,
       releaseRegistry,
+      nightlyBranches,
       ...
     }:
-    "\${{ github.event_name == 'pull_request' && '${nightlyRegistry}' || '${releaseRegistry}' }}/${name}";
+    let
+      nightly = lib.concatStringsSep " || " (
+        [ "github.event_name == 'pull_request'" ]
+        ++ map (branch: "github.ref == 'refs/heads/${branch}'") nightlyBranches
+      );
+    in
+    "\${{ ${
+      if nightlyBranches == [ ] then nightly else "(${nightly})"
+    } && '${nightlyRegistry}' || '${releaseRegistry}' }}/${name}";
+
+  # The branches whose pushes build an image, given its options.
+  branches = cfg: [ "main" ] ++ cfg.nightlyBranches;
 
   # An image is built on the architecture it is for, rather than
   # cross-compiled: it is assembled from the same nixpkgs as the artefacts in
@@ -170,11 +182,13 @@ in
       );
     };
 
-  uploadStep = {
+  uploadStep = cfg: {
     uses = allowed-actions."actions/upload-artifact".uses;
 
     with_ = {
-      name = "image-\${{ matrix.architecture }}";
+      # With the image's name: a workflow that calls another shares its
+      # artefacts, and would publish the other's image.
+      name = "image-\${{ matrix.architecture }}-${baseNameOf cfg.name}";
       path = "image-\${{ matrix.architecture }}.tar";
 
       # The publishing job reads the archive out of this artefact, and would
@@ -225,5 +239,239 @@ in
             tag
             ;
         };
+    };
+
+  # A workflow of its own for one image, for every kind that is not built
+  # within a larger workflow. `id` is the workflow's file name without the
+  # extension, and `label` names the image in its title where a repository
+  # may have several.
+  workflow =
+    {
+      id,
+      label ? null,
+      cfg,
+      jobs,
+    }:
+    {
+      name = "Build and push the container image${lib.optionalString (label != null) " (${label})"}";
+
+      # The floor for every job here, the job that publishes raises it.
+      permissions.contents = "read";
+
+      on.pullRequest.branches = [ "**" ];
+      on.push = {
+        branches = branches cfg;
+        tags = [ "v*" ];
+      };
+
+      # A queue needs to see the build. Publishing skips itself there, since
+      # the queue's ref would make a nonsense tag.
+      on.mergeGroup = { };
+
+      concurrency = {
+        group = "${id}-\${{ github.ref }}";
+        cancelInProgress = true;
+      };
+
+      inherit jobs;
+    };
+
+  # The jobs for an image built from a package of the flake, whatever the
+  # package is written in. `project` is what the image is keyed by in
+  # `output`.
+  packageJobs =
+    {
+      project,
+      output,
+      container,
+      cfg,
+      lockfile,
+      release,
+    }:
+    {
+      build = buildJob {
+        inherit (cfg) runners;
+
+        steps =
+          steps.setup
+          ++ [
+            # There is no step that compiles: the image is built from the
+            # package, so this builds the package first.
+            (buildStep {
+              inherit output project;
+
+              name = "Build the image";
+            })
+          ]
+          ++ lib.optional (cfg.healthPath != null) (smokeTest {
+            name = "Smoke test the image";
+
+            inherit container;
+            image = cfg.name;
+
+            # An ephemeral port, so that concurrent jobs can't collide.
+            options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
+
+            # Asked from the runner, which has a `curl`; the image has
+            # none.
+            checks = [
+              ''
+                url="http://$(docker port ${container} ${toString cfg.port}/tcp | head -1)${cfg.healthPath}"
+
+                for _ in $(seq 30); do
+                  curl -fsS -o /dev/null "$url" && break
+                  sleep 1
+                done
+
+                # Again, so that a service which never came up fails the
+                # step and not just the loop.
+                curl -fsS -o /dev/null "$url"
+              ''
+            ];
+          })
+          ++ [ (uploadStep cfg) ];
+      };
+
+      publish = publishJob {
+        needs = [ "build" ];
+        reference = reference cfg;
+        inherit lockfile release;
+      };
+    };
+
+  # The jobs for an image serving a site. Where CI built the site outside of
+  # Nix, `prepare` leaves it at `site` in the checkout and `needs` names the
+  # job that built it; where it is a package of the flake, building the image
+  # builds it, and the test reads it back out of the container.
+  webJobs =
+    {
+      project,
+      output,
+      container,
+      cfg,
+      lockfile,
+      release,
+      needs ? [ ],
+      prepare ? [ ],
+    }:
+    let
+      built = prepare != [ ];
+
+      # Out of the checkout where the test reads the site back, since a
+      # repository may well hold a directory of that name.
+      site = if built then "site" else ''"$RUNNER_TEMP/site"'';
+
+      serve = ''
+        base="http://$(docker port ${container} ${toString cfg.port}/tcp | head -1)"
+
+        for _ in $(seq 30); do
+          curl -fsS -o /dev/null "$base/index.html" && break
+          sleep 1
+        done
+
+        # Again, so that a server which never came up fails the step and
+        # not just the loop.
+        curl -fsS -o /dev/null "$base/index.html"
+
+        # This is what Kubernetes asks before it sends anyone here.
+        curl -fsS -o /dev/null "$base/health"
+
+        # Read once for the comparisons below.
+        curl -fsSI "$base/index.html" | tr -d '\r' >headers
+      '';
+
+      checkHeader = header: expected: ''
+        # Header names are case-insensitive: static-web-server sends them
+        # in lower case, nginx as they were configured.
+        sent="$(sed -n 's/^${lib.toLower header}: *//Ip' headers)"
+
+        if test "$sent" != ${lib.escapeShellArg expected}; then
+          echo "::error::${header} is sent as '$sent', expected '${expected}'"
+          exit 1
+        fi
+
+        echo "${header}: $sent"
+      '';
+
+      checkContentType = extension: expected: ''
+        file="$(cd ${site} && find . -type f -name '*.${extension}' -print -quit)"
+
+        if test -n "$file"; then
+          # Header names and media types are case-insensitive.
+          served="$(curl -fsSI "$base/''${file#./}" \
+          	| tr -d '\r' \
+          	| tr '[:upper:]' '[:lower:]' \
+          	| sed -n 's/^content-type: *//p' \
+          	| sed 's/ *;.*//')"
+
+          if test "$served" != '${lib.toLower expected}'; then
+            echo "::error::$file is served as '$served', expected '${lib.toLower expected}'"
+            exit 1
+          fi
+
+          echo "$file is served as $served"
+        fi
+      '';
+    in
+    {
+      # The site is just bytes. Only the server in the image has to match the
+      # platform it is pushed as.
+      image = buildJob {
+        inherit (cfg) runners;
+        inherit needs;
+
+        steps =
+          # A prepared site comes from the Dart module, whose jobs need the room.
+          lib.optionals built steps.freeDiskSpace
+          ++ steps.setup
+          ++ prepare
+          ++ [
+            (buildStep (
+              {
+                inherit output project;
+
+                name = "Assemble the image";
+              }
+              // lib.optionalAttrs built {
+                artefact = {
+                  name = "site";
+                  path = "site";
+                };
+              }
+            ))
+
+            (smokeTest {
+              # It fetches the site's real files, so a missing entry
+              # document fails here too.
+              name = "Smoke test the image";
+
+              inherit container;
+              image = cfg.name;
+
+              # An ephemeral port, so that concurrent jobs can't collide.
+              options = [ "--publish 127.0.0.1::${toString cfg.port}" ];
+
+              checks =
+                # Through tar rather than into a directory: the site's
+                # directories are read-only in the image, and tar fills one
+                # before it gives it that mode.
+                lib.optional (!built) ''
+                  mkdir -p ${site}
+                  docker cp ${container}:${cfg.documentRoot}/. - | tar -x -C ${site}
+                ''
+                ++ [ serve ]
+                ++ lib.mapAttrsToList checkHeader cfg.sentHeaders
+                ++ lib.mapAttrsToList checkContentType cfg.contentTypes;
+            })
+
+            (uploadStep cfg)
+          ];
+      };
+
+      publish = publishJob {
+        needs = [ "image" ];
+        inherit lockfile release;
+        reference = reference cfg;
+      };
     };
 }
