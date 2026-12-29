@@ -3,18 +3,23 @@
 ## SPDX-License-Identifier: Apache-2.0
 { lib, ... }: {
   config.perSystem =
-    { config, pkgs, ... }:
+    { config, ... }:
+    let
+      inherit (config.famedly.standards.python) projects toolchain;
+    in
     # `ruff` is only wired into the formatter for repositories that actually
     # contain Python code.
-    lib.mkIf (config.famedly.standards.python.projects != { }) {
+    lib.mkIf (projects != { }) {
       treefmt = {
+        # The pinned `ruff`, so that `nix fmt` and the `ruff` on the devshell's
+        # `PATH` cannot disagree about how a file should be formatted.
         programs.ruff-format = {
           enable = true;
-          package = pkgs.ruff;
+          package = toolchain.ruff;
         };
         programs.ruff-check = {
           enable = true;
-          package = pkgs.ruff;
+          package = toolchain.ruff;
         };
 
         # ruff-format runs `ruff format`, ruff-check runs `ruff check --fix`;

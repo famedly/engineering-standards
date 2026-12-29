@@ -20,9 +20,11 @@ let
 in
 {
   imports = [
+    ./devshell.nix
     ./formatting.nix
     ./linting.nix
     ./pre-commit-hooks.nix
+    ./toolchain.nix
   ];
 
   options.perSystem = flake-parts-lib.mkPerSystemOption (
