@@ -81,6 +81,7 @@ To use the standards in a new project, create the following
           #
           # dart.projects."." = { };                  # Flutter: { flutter = true; }
           # rust.projects."." = { };
+          # python.projects."." = { };
         };
       };
     };
@@ -139,6 +140,73 @@ For example:
   };
 }
 ```
+
+### Python
+
+Set `python.projects."." = { };` (the key is the path to the project, relative
+to the repository root) to apply the Python standards. With it set:
+
+- The `standards` devshell carries pinned `hatch`, `uv` and `ruff`, so every
+  developer and CI runner uses the same versions (see
+  [Toolchain](#toolchain) below).
+- `ruff format` and `ruff check --fix` are wired into `nix fmt`.
+- A managed `ruff.toml`, holding the shared lint and format rules, is generated
+  next to each project.
+- A pre-commit hook rejects black (in a `[tool.black]` table, a hatch env
+  dependency, or a hatch script), since `ruff format` replaces it.
+
+#### Toolchain
+
+`hatch`, `uv` and `ruff` come from the nixpkgs revision the standards are
+locked to, so a formatting change or a different lockfile comes from a
+dependency update here rather than from whoever last installed the tools. Bump
+them for every repository at once by updating the standards:
+
+```console
+$ nix flake update famedly-engineering-standards
+```
+
+The shell also sets `HATCH_ENV_TYPE_VIRTUAL_UV_PATH`, which is what makes hatch
+build its environments with uv rather than pip: hatch reads its `installer`
+setting from `pyproject.toml` only, so without this every project would have to
+set `installer = "uv"` itself. Hatch still runs the `uv` that nixpkgs built it
+against rather than the one on `PATH`, a different derivation, pinned by the
+same nixpkgs revision.
+
+A module that needs to run one of these itself should read
+`config.famedly.standards.python.toolchain.{hatch,uv,ruff}` instead of naming
+`pkgs.ruff` and friends, so everything agrees on the version.
+
+The generated `ruff.toml` is owned by the standards and overwritten on each
+`nix run .#filegen-activate`. Put project-specific overrides in `flake.nix`
+rather than editing the file:
+
+```nix
+famedly.standards.python.projects."." = {
+  ruff = {
+    line-length = 100;
+    lint.extend-select = [
+      "I"
+      "D"
+    ];
+  };
+};
+```
+
+Project settings override shared settings. To enable a rule that the shared
+configuration ignores, list it in `disabledRules`:
+
+```nix
+famedly.standards.python.projects."." = {
+  ruff.disabledRules = [ "TRY003" ];
+};
+```
+
+Ruff reads its target version from `requires-python` in `pyproject.toml`, so
+declare the supported Python version there.
+
+After enabling this, run `nix run .#filegen-activate` to generate the files
+(see [Updating](#updating)).
 
 ### Updating
 
